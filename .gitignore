@@ -1,0 +1,17 @@
+# Rust build artifacts
+zapret-ui/target/
+zapret-ui/Cargo.lock
+zapret-installer/target/
+zapret-installer/Cargo.lock
+
+# Compiled binaries & installers
+*.exe
+build/
+dist/
+*.spec
+__pycache__/
+*.pyc
+
+# Downloaded third-party zapret release & local config
+zapret/
+zapret_gui_config.json
