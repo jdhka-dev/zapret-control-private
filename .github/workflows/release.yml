@@ -1,0 +1,68 @@
+name: Windows private release
+on: workflow_dispatch
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event.repository.private && github.ref == 'refs/heads/main'
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/zapret-ui/target
+      CARGO_PROFILE_RELEASE_STRIP: debuginfo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Match installer display version to the application
+        run: |
+          $app = (cargo metadata --no-deps --format-version 1 --manifest-path zapret-ui/Cargo.toml | ConvertFrom-Json).packages[0]
+          $path = "zapret-installer/src/main.rs"
+          $source = Get-Content $path -Raw -Encoding utf8
+          $source.Replace('const APP_VERSION: &str = "1.1.3";', ('const APP_VERSION: &str = "' + $app.version + '";')) | Set-Content $path -Encoding utf8
+      - name: Build application
+        run: cargo build --release --manifest-path zapret-ui/Cargo.toml
+      - name: Test application
+        run: cargo test --release --manifest-path zapret-ui/Cargo.toml
+      - name: Build installer with embedded application
+        run: cargo build --release --manifest-path zapret-installer/Cargo.toml
+      - name: Test installer
+        run: cargo test --release --manifest-path zapret-installer/Cargo.toml
+      - name: Package Windows x64 binaries
+        run: |
+          New-Item -ItemType Directory dist
+          Copy-Item "$env:CARGO_TARGET_DIR/release/zapret-control.exe" dist/
+          Copy-Item "$env:CARGO_TARGET_DIR/release/zapret-control-setup.exe" dist/ZapretControl-Setup.exe
+          Get-ChildItem dist/*.exe | ForEach-Object {
+            if ($_.Length -lt 1MB) { throw "Unexpected size for $_" }
+            "$((Get-FileHash $_.FullName).Hash.ToLower())  $($_.Name)"
+          } | Set-Content dist/SHA256SUMS.txt -Encoding ascii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: windows-x64
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+  release:
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: windows-x64
+      - name: Verify and publish private release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -eu
+          test "$(gh repo view "$GITHUB_REPOSITORY" --json isPrivate --jq .isPrivate)" = true
+          sha256sum -c SHA256SUMS.txt
+          gh release create "private-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" \
+            --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "Zapret Control · Windows x64 · build $GITHUB_RUN_NUMBER" \
+            --notes "Установщик — ZapretControl-Setup.exe. Отдельное приложение — zapret-control.exe. Сборка без цифровой подписи. Встроенное обновление приложения использует публичные релизы и может заменить эту сборку." \
+            zapret-control.exe ZapretControl-Setup.exe SHA256SUMS.txt
