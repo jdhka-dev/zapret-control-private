@@ -1,11 +1,11 @@
-name: Windows private release
+name: Windows release
 on: workflow_dispatch
 permissions:
   contents: read
 
 jobs:
   build:
-    if: github.event.repository.private && github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.repository == 'jdhka-dev/zapret-control-private'
     runs-on: windows-latest
     timeout-minutes: 45
     env:
@@ -54,14 +54,13 @@ jobs:
       - uses: actions/download-artifact@v4
         with:
           name: windows-x64
-      - name: Verify and publish private release
+      - name: Verify and publish release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -eu
-          test "$(gh repo view "$GITHUB_REPOSITORY" --json isPrivate --jq .isPrivate)" = true
           sha256sum -c SHA256SUMS.txt
-          gh release create "private-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" \
+          gh release create "windows-$GITHUB_RUN_NUMBER-$GITHUB_RUN_ATTEMPT" \
             --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
             --title "Zapret Control · Windows x64 · build $GITHUB_RUN_NUMBER" \
             --notes "Установщик — ZapretControl-Setup.exe. Отдельное приложение — zapret-control.exe. Сборка без цифровой подписи. Встроенное обновление приложения использует публичные релизы и может заменить эту сборку." \
