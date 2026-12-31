@@ -1,0 +1,16 @@
+name: Windows tests
+on: workflow_dispatch
+permissions:
+  contents: read
+jobs:
+  test:
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: cargo test --manifest-path zapret-ui/Cargo.toml
+      # The installer embeds the release executable at compile time.
+      - run: cargo build --release --manifest-path zapret-ui/Cargo.toml
+      - run: cargo test --manifest-path zapret-installer/Cargo.toml
